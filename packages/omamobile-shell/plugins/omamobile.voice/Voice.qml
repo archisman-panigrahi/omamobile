@@ -234,7 +234,9 @@ Item {
   }
 
   function chooseModel(id) {
-    if (downloading || id === modelId) return
+    if (downloading) return
+    pendingModel = ""
+    if (id === modelId) return
     modelError = ""
     if (installed.indexOf(id) >= 0) { switchModel(id); return }
     downloading = id
@@ -243,7 +245,19 @@ Item {
     downloadProc.running = true
   }
 
+  // Switching restarts Voxtype, which would drop a recording of the bar's,
+  // so the new model waits here until the bar is no longer busy.
+  property string pendingModel: ""
+
+  onBusyChanged: {
+    if (busy || pendingModel === "") return
+    var id = pendingModel
+    pendingModel = ""
+    switchModel(id)
+  }
+
   function switchModel(id) {
+    if (busy) { pendingModel = id; return }
     modelId = id
     switchProc.command = VoiceModel.switchArgv(id)
     switchProc.running = true
@@ -1089,7 +1103,7 @@ Item {
                 title: modelData.name
                 line: root.downloading === modelData.id ? modelData.size + " · downloading " + root.downloadText : modelData.line
                 chosen: modelData.chosen
-                badge: modelData.chosen ? "In use" : root.downloading === modelData.id ? root.downloadText
+                badge: modelData.chosen ? "In use" : root.pendingModel === modelData.id ? "Next" : root.downloading === modelData.id ? root.downloadText
                   : modelData.downloaded ? "" : "Download"
                 enabled: root.downloading === ""
                 onTapped: root.chooseModel(modelData.id)
