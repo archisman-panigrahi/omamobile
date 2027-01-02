@@ -19,7 +19,7 @@ This port has not written `vbmeta*`, `userdata`, the bootloader or any other par
 
 **Backup:** every partition except `userdata` and `super`, 43 images with the two eMMC boot areas, each checked against a checksum taken on the phone and kept outside the repository. It was read through the recovery with root adb, so that one write to `recovery` came before it. `boot`, `dtbo` and `vbmeta*` were read again on 2026-12-19, before `boot` was replaced, because Android had been updated in between.
 
-**Way back to Android:** hold Volume Down + Power until FASTBOOT appears, check the backed-up `boot` image against its checksum, `fastboot flash boot <boot.img>`, `fastboot reboot`. This has not been done since `boot` was replaced.
+**Way back to Android:** hold Volume Down + Power until FASTBOOT appears, check the backed-up `boot` image against its checksum, `fastboot -s <serial> flash boot <boot.img>`, `fastboot -s <serial> reboot`. This has not been done since `boot` was replaced.
 
 **Buttons:** Volume Down + Power reaches FASTBOOT, also from a restart loop. Volume Up + Power reaches the recovery.
 
@@ -27,7 +27,7 @@ This port has not written `vbmeta*`, `userdata`, the bootloader or any other par
 
 - LK (Xiaomi's, single slot) boots a header v2 image: page size 2048, kernel at `0x40080000`, ramdisk at `0x51b00000`, tags and DTB at `0x47880000`, command line `bootopt=64S3,32N2,64N2`.
 - **`fastboot boot` is not usable.** Two images stopped at the logo, one of them the phone's own unmodified recovery, so tests ran from `recovery` and later `boot`. Android itself also stopped there now and then on this phone.
-- **LK needs `dtbo`.** It takes the GPIO defaults for its own display start from that partition. With an empty overlay there it reads the wrong panel ID and logs `no lcm found`. An installer must never write `dtbo`.
+- **LK needs `dtbo`.** It takes the GPIO defaults for its own display start from that partition. With an empty overlay there it reads the wrong panel ID and logs `no lcm found`. An installer must never write `dtbo`, nor the preloader or LK: we know no way back from a damaged one.
 - LK also applies that overlay to our device tree. The DTB is built without symbols, so nothing changes, and LK logs no failure.
 - LK stops on an assertion when the DTB has no `mediatek,scp` node.
 - **Restarts:** after a plain watchdog reset with a charger connected, LK starts its off-mode charging. The watchdog patch sets the flag that LK reads as a normal restart, behind a new DT property.
@@ -60,4 +60,4 @@ Touch, Wi-Fi and Bluetooth need firmware from the phone's own Android images. No
 - A charger driver. The BQ25601 charges with the limits LK sets.
 - Speakers, microphones, Bluetooth audio, modem, GNSS, cameras.
 - Suspend. The microSD slot is off on purpose.
-- The initramfs's no-USB-host crash restarts the same image on this phone, so without a cable it loops. §3.1 asks for a decision on that before an install path.
+- The initramfs's no-USB-host crash restarts the same image on this phone, so without a cable it loops. `device.conf` asks for that crash to be off during bring-up (`INITRAMFS_USB_RECOVERY=no`). `bin/omamobile` builds no initramfs for a RAM-only phone, so a hand-made one needs `/etc/omamobile-usb-recovery` holding `no`; this phone has not run that yet. A release initramfs refuses the setting, so §3.1 still asks for a decision before an install path.
