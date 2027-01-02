@@ -596,6 +596,8 @@ class Service:
             # No auto-answer: a client presents the call and the user answers.
             self.new_call(caller, 'incoming', 'ringing-in', mid)
             print('Incoming call ringing', flush=True)
+            # Now, not at the loop's next turn: a data setup holds the loop.
+            self.broadcast()
         elif ident == 0x0d04:
             kind, mid, state, cause = call_status(packet)
             if kind != 1:
@@ -621,6 +623,7 @@ class Service:
                 # a pending dial it's another call.
                 del self.release_by[call['id']]
             self.save_calls()
+            self.broadcast()
 
     def answer_carrier_request(self):
         if not self.manifest_setting:
@@ -1090,8 +1093,17 @@ class Service:
                 raise RuntimeError('Speakerphone routing is not configured yet')
             if request.get('what') != 'mute' or request.get('value') not in ('on', 'off'):
                 raise ValueError('Invalid audio command')
-            self.muted = request['value'] == 'on'
-            self.audio.mixer('cset', 'Incall Mic Mute', '1' if self.muted else '0')
+            # The status must never say "muted" while the other side may hear
+            # the caller: only what the mixer has taken counts.
+            mute = request['value'] == 'on'
+            try:
+                self.audio.mixer('cset', 'Incall Mic Mute', '1' if mute else '0')
+            except subprocess.TimeoutExpired:
+                # Nobody knows whether it was written: count it as open. It
+                # must not leave the main loop either, that ends the call.
+                self.muted = False
+                raise RuntimeError('The microphone control did not answer') from None
+            self.muted = mute
             return self.status()['audio']
         if action == 'dtmf':
             call = self.calls.get(str(request.get('id')))
